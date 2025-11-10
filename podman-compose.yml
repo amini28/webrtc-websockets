@@ -1,0 +1,80 @@
+version: '3'
+services:
+  ws-server:
+    build: .
+    command: ["./ws-server"]
+    ports:
+      - "8080:8080"
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.2
+
+  signaling:
+    build: .
+    command: ["./signaling"]
+    ports:
+      - "8081:8080"  # Expose untuk debugging
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.3
+
+  ws-bench:
+    build: .
+    command: ["./ws-client", "-server=ws-server:8080"]
+    depends_on:
+      - ws-server
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.10
+
+  webrtc-offerer:
+    build: .
+    command: ["./webrtc-client", "-role=offerer", "-signal=ws://signaling:8080/signal", "-peer-id=offerer", "-remote-id=answerer"]
+    depends_on:
+      - signaling
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.11
+    # Fix untuk WebRTC
+    cap_add:
+      - NET_ADMIN
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    environment:
+      - STUN_SERVER=stun:stun.l.google.com:19302
+      - CONNECTION_TIMEOUT=30s
+
+  webrtc-answerer:
+    build: .
+    command: ["./webrtc-client", "-role=answerer", "-signal=ws://signaling:8080/signal", "-peer-id=answerer", "-remote-id=offerer"]
+    depends_on:
+      - signaling
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.12
+    # Fix untuk WebRTC
+    cap_add:
+      - NET_ADMIN
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    environment:
+      - STUN_SERVER=stun:stun.l.google.com:19302
+      - CONNECTION_TIMEOUT=30s
+
+  idle-connector:
+    build: .
+    command: ["./idle-connector", "-server=ws-server:8080", "-count=1000"]
+    depends_on:
+      - ws-server
+    networks:
+      bench-net:
+        ipv4_address: 10.89.0.13
+
+networks:
+  bench-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
